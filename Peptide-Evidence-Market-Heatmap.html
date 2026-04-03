@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peptide Opportunity Heatmap — PH Whitening Market</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3350;
+    --text: #e8eaf0;
+    --text-muted: #8b90a8;
+    --accent: #7c6cf5;
+    --accent2: #4ecdc4;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    padding: 24px 24px 36px;
+  }
+  .header { text-align: center; margin-bottom: 16px; }
+  .subtitle {
+    font-size: 0.68rem; color: var(--accent);
+    letter-spacing: 0.09em; text-transform: uppercase;
+    display: block; margin-bottom: 5px;
+  }
+  .header h1 { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .header p { font-size: 0.75rem; color: var(--text-muted); max-width: 560px; margin: 0 auto; line-height: 1.5; }
+  .chart-container { max-width: 820px; margin: 0 auto; position: relative; }
+  svg#scatter { width: 100%; height: auto; display: block; overflow: visible; }
+  .dot-group { cursor: pointer; }
+  .dot-group circle.ring { fill: none; stroke-width: 0; transition: stroke-width 0.15s; }
+  .dot-group:hover circle.ring { stroke-width: 3; opacity: 0.35; }
+  .dot-group circle.main { transition: filter 0.15s; }
+  .dot-group:hover circle.main { filter: brightness(1.35); }
+  .dot-label    { font-size: 10px; font-family: var(--font); pointer-events: none; font-weight: 600; }
+  .dot-sublabel { font-size: 8.5px; font-family: var(--font); pointer-events: none; font-weight: 400; opacity: 0.6; }
+  #tooltip {
+    position: fixed; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 15px; width: 235px;
+    font-size: 0.67rem; line-height: 1.55; color: var(--text);
+    pointer-events: none; opacity: 0; transition: opacity 0.12s;
+    z-index: 200; box-shadow: 0 10px 35px rgba(0,0,0,0.55);
+  }
+  #tooltip.visible { opacity: 1; }
+  #tooltip strong { display: block; font-size: 0.73rem; color: var(--accent2); margin-bottom: 6px; }
+  .tt-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+  .tt-row:last-child { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }
+  .tt-key { color: var(--text-muted); flex-shrink: 0; }
+  .tt-val { color: var(--text); font-weight: 600; text-align: right; }
+  #detail {
+    max-width: 820px; margin: 14px auto 0; padding: 16px 20px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; min-height: 60px;
+  }
+  #detail h3 { font-size: 0.88rem; font-weight: 700; color: var(--accent2); margin-bottom: 9px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 9px 22px; }
+  .df { font-size: 0.68rem; line-height: 1.45; }
+  .df span { color: var(--text-muted); display: block; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
+  .df.full { grid-column: 1 / -1; }
+  .empty-msg { color: var(--text-muted); font-size: 0.73rem; font-style: italic; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .badge-critical { background: #3d1f1f; color: #ff6b6b; border: 1px solid #ff6b6b55; }
+  .badge-high     { background: #1f3d23; color: #6bcb77; border: 1px solid #6bcb7755; }
+  .badge-medium   { background: #1f2e3d; color: #4ecdc4; border: 1px solid #4ecdc455; }
+  .badge-watch    { background: #252535; color: #8b90a8; border: 1px solid #8b90a855; }
+  .badge-bench    { background: #252535; color: #aaa;    border: 1px solid #aaa4; }
+  .legend {
+    max-width: 820px; margin: 12px auto 0; display: flex; flex-wrap: wrap;
+    gap: 10px 22px; padding: 12px 18px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .legend-title { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; width: 100%; margin-bottom: 2px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 0.67rem; color: var(--text-muted); }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.12); flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span class="subtitle">Philippine Skin Whitening Market · Section 8 Analysis</span>
+  <h1>Peptide Opportunity Heatmap</h1>
+  <p>Clinical evidence strength (Y-axis) vs. Philippine market penetration (X-axis) · Hover to inspect · Click to pin analysis</p>
+</div>
+
+<div class="chart-container">
+  <svg id="scatter" viewBox="0 0 760 460" xmlns="http://www.w3.org/2000/svg">
+
+    <!-- QUADRANT BACKGROUNDS
+         Plot area: x 70→726 (width 656), y 28→424 (height 396)
+         Midpoint: x=398 (pen=2.5), y=226 (ev=2.5)
+         Q1 Blue Ocean  = top-LEFT  (high ev, low pen)
+         Q2 Established = top-RIGHT (high ev, high pen)
+         Q3 Watch&Wait  = bot-LEFT  (low ev, low pen)
+         Q4 Commodities = bot-RIGHT (low ev, high pen)        -->
+    <rect x="70"  y="28"  width="328" height="198" rx="3" fill="#122a16" opacity="0.85"/>
+    <rect x="398" y="28"  width="328" height="198" rx="3" fill="#162516" opacity="0.55"/>
+    <rect x="70"  y="226" width="328" height="198" rx="3" fill="#12152a" opacity="0.75"/>
+    <rect x="398" y="226" width="328" height="198" rx="3" fill="#2a1610" opacity="0.85"/>
+
+    <!-- QUADRANT LABELS -->
+    <text x="78" y="46"  font-size="8" font-weight="700" fill="#6bcb77"  font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8">Q1 · ★ BLUE OCEAN — PRIMARY TARGET</text>
+    <text x="78" y="58"  font-size="8.5" fill="#c8d0c0" font-family="Segoe UI,system-ui,sans-serif">High Evidence · Minimal Penetration</text>
+
+    <text x="406" y="46" font-size="8" font-weight="700" fill="#4ecdc4"  font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8">Q2 · EMERGING / ESTABLISHED</text>
+    <text x="406" y="58" font-size="8.5" fill="#c0cccc" font-family="Segoe UI,system-ui,sans-serif">High Evidence · Growing Presence</text>
+
+    <text x="78"  y="244" font-size="8" font-weight="700" fill="#8b90a8" font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8">Q3 · WATCH &amp; WAIT</text>
+    <text x="78"  y="256" font-size="8.5" fill="#9098aa" font-family="Segoe UI,system-ui,sans-serif">Weak Evidence · Minimal Presence</text>
+
+    <text x="406" y="244" font-size="8" font-weight="700" fill="#ff6b6b" font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8">Q4 · CONTESTED COMMODITIES</text>
+    <text x="406" y="256" font-size="8.5" fill="#ccaa98" font-family="Segoe UI,system-ui,sans-serif">Weak–Moderate Evidence · High Penetration</text>
+
+    <!-- MIDPOINT DIVIDERS -->
+    <line x1="70"  y1="226" x2="726" y2="226" stroke="#3a4060" stroke-width="1.2" stroke-dasharray="5,3"/>
+    <line x1="398" y1="28"  x2="398" y2="424" stroke="#3a4060" stroke-width="1.2" stroke-dasharray="5,3"/>
+
+    <!-- OUTER FRAME -->
+    <rect x="70" y="28" width="656" height="396" rx="4" fill="none" stroke="#2e3350" stroke-width="1.2"/>
+
+    <!-- Y AXIS TICKS -->
+    <text x="58" y="32"  font-size="7.5" fill="#6a7090" text-anchor="end" font-family="Segoe UI,system-ui,sans-serif">Robust</text>
+    <text x="58" y="127" font-size="7.5" fill="#6a7090" text-anchor="end" font-family="Segoe UI,system-ui,sans-serif">Mod-Rob</text>
+    <text x="58" y="226" font-size="7.5" fill="#6a7090" text-anchor="end" font-family="Segoe UI,system-ui,sans-serif">Moderate</text>
+    <text x="58" y="325" font-size="7.5" fill="#6a7090" text-anchor="end" font-family="Segoe UI,system-ui,sans-serif">Prelim</text>
+    <text x="58" y="424" font-size="7.5" fill="#6a7090" text-anchor="end" font-family="Segoe UI,system-ui,sans-serif">In vitro</text>
+    <text x="20" y="228" font-size="8" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8" transform="rotate(-90 20 228)">CLINICAL EVIDENCE STRENGTH</text>
+
+    <!-- X AXIS TICKS -->
+    <text x="70"  y="438" font-size="7.5" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">Zero</text>
+    <text x="234" y="438" font-size="7.5" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">Low</text>
+    <text x="398" y="438" font-size="7.5" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">Medium</text>
+    <text x="562" y="438" font-size="7.5" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">High</text>
+    <text x="726" y="438" font-size="7.5" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">Dominant</text>
+    <text x="398" y="452" font-size="8" fill="#6a7090" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" letter-spacing="0.8">MARKET PENETRATION — PHILIPPINE WHITENING / BRIGHTENING</text>
+
+    <!-- SUBTLE GRID -->
+    <line x1="70"  y1="28"  x2="70"  y2="424" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="234" y1="28"  x2="234" y2="424" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="398" y1="28"  x2="398" y2="424" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="562" y1="28"  x2="562" y2="424" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="726" y1="28"  x2="726" y2="424" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="70"  y1="28"  x2="726" y2="28"  stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="70"  y1="127" x2="726" y2="127" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="70"  y1="325" x2="726" y2="325" stroke="#1c2030" stroke-width="0.8"/>
+    <line x1="70"  y1="424" x2="726" y2="424" stroke="#1c2030" stroke-width="0.8"/>
+
+    <!-- DOTS AND LABELS rendered by JS -->
+    <g id="dots-layer"></g>
+    <g id="labels-layer"></g>
+  </svg>
+</div>
+
+<div id="tooltip"></div>
+
+<div id="detail">
+  <p class="empty-msg">Hover or click a dot to see full ingredient analysis</p>
+</div>
+
+<div class="legend">
+  <span class="legend-title">Dot size = opportunity score &nbsp;·&nbsp; Color = ingredient class</span>
+  <div class="legend-item"><div class="legend-swatch" style="background:#7c6cf5"></div>Brightening Peptide (primary focus)</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#4ecdc4"></div>Non-peptide active (benchmark)</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#ff6b6b"></div>Commodity active (regulatory risk)</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#8b90a8"></div>Weak evidence / watch</div>
+</div>
+
+<script>
+// Plot area: x 70→726 (w=656), y 28→424 (h=396)
+// xScale: pen 0-5 → 70-726       toX(p) = 70 + (p/5)*656
+// yScale: ev  0-5 → 424-28 inv   toY(e) = 424 - (e/5)*396
+function toX(p){ return 70 + (p/5)*656; }
+function toY(e){ return 424 - (e/5)*396; }
+
+// lx/ly = label offset from dot centre (pixels in SVG space)
+// la = label anchor: 'start' | 'end' | 'middle'
+const items = [
+  // ── Q1: Blue Ocean ──────────────────────────────────────────────────────
+  { id:'sepiwhite',   name:'Sepiwhite MSH',       inci:'Undecylenoyl Phenylalanine',
+    supplier:'Seppic / Givaudan',                 pen:0.20, ev:4.82, size:13, color:'#7c6cf5', priority:'critical',
+    mechanism:'Dual α-MSH / β-ADR antagonist at MC1R',
+    keyStudy:'Bissett (2009) 2 DB studies n=40+60; Katoulis (2014) DB-VC n=30 melasma',
+    phPresence:'Grey-market imports only; no domestic brand',
+    priceTier:'Mid–Premium (target ₱899–₱1,599)',
+    channel:'Entry opportunity — none currently established',
+    note:'Best evidence-to-gap ratio. COSMOS/NaTrue certified. Synergistic with niacinamide 5% + ascorbyl glucoside 2%. Oil-soluble, enabling richer serum textures.',
+    lx:10, ly:-15, la:'start' },
+
+  { id:'pkek',        name:'PKEK / Tetrapeptide-30', inci:'Tetrapeptide-30',
+    supplier:'Evonik (TEGO® Pep 4-Even)',          pen:0.62, ev:4.58, size:12, color:'#7c6cf5', priority:'critical',
+    mechanism:'POMC/α-MSH suppression + tyrosinase downregulation; anti-inflammatory dual action',
+    keyStudy:'Marini (2012) 5-study package DB-VC; 165-participant study; Fitzpatrick V–VI data',
+    phPresence:'Compounding/clinic niche; no consumer brand',
+    priceTier:'Premium–Clinic',
+    channel:'Clinic niche only',
+    note:'Fitzpatrick V–VI validation is uniquely compelling for Filipino skin. Anti-inflammatory mechanism addresses UV-induced PIH, highly prevalent in the PH population.',
+    lx:10, ly:16, la:'start' },
+
+  { id:'cysteamine',  name:'Cysteamine',           inci:'Cysteamine HCl',
+    supplier:'Niche (Cyspera, Genosys)',            pen:1.05, ev:4.82, size:9,  color:'#4ecdc4', priority:'medium',
+    mechanism:'Copper chelation + glutathione elevation + dopaquinone scavenging',
+    keyStudy:'Meta-analysis 8 RCTs — comparable efficacy to hydroquinone; excellent safety profile',
+    phPresence:'Near-absent PH; occasional clinic import',
+    priceTier:'Premium–Clinic',
+    channel:'Clinic only (if present)',
+    note:'Non-peptide benchmark — the single largest non-peptide white space in PH. No domestic brand champions it despite robust evidence.',
+    lx:10, ly:-15, la:'start' },
+
+  { id:'nonapeptide', name:'Nonapeptide-1',         inci:'Nonapeptide-1',
+    supplier:'Lucas Meyer (Melanostatine™ 5)',      pen:0.38, ev:3.10, size:10, color:'#7c6cf5', priority:'high',
+    mechanism:'Competitive α-MSH antagonist at MC1R; suppresses cAMP → MITF cascade',
+    keyStudy:'Jayawickreme (1994); Chen (2022); Chatterjee (2021) pilot RCT in melasma',
+    phPresence:'Grey-market Shopee imports (unbranded); no named domestic brand',
+    priceTier:'Mid (₱599–₱999)',
+    channel:'Shopee cross-border (informal)',
+    note:'IC50 2.5 nM at MC1R. Water-soluble. D-amino acid formulation enhances enzymatic stability. Solid second-tier peptide; not ready to be a solo hero.',
+    lx:11, ly:15, la:'start' },
+
+  { id:'decapeptide', name:'Decapeptide-12',        inci:'Decapeptide-12',
+    supplier:'Envy Medical (Lumixyl™)',             pen:1.28, ev:3.82, size:10, color:'#7c6cf5', priority:'high',
+    mechanism:'Direct competitive tyrosinase inhibitor (Kd 61.1 µM)',
+    keyStudy:'Abu Ubeid (2009) 17× HQ potency in vitro; Hantash (2009) split-face RCT; Draelos (2012) 38.5% clearance at 24 wks',
+    phPresence:'Lumixyl cream — select Manila dermatology clinics only',
+    priceTier:'Clinic–Luxury (₱4,500–₱6,500)',
+    channel:'Dermatology clinic only (no consumer brand)',
+    note:'Stanford origin narrative is a powerful premium credential. "17× more potent than HQ in vitro" is a compelling clinician-facing headline. No consumer brand presence in PH.',
+    lx:11, ly:-15, la:'start' },
+
+  { id:'oligo68',     name:'Oligopeptide-68',       inci:'Oligopeptide-68',
+    supplier:'Lucas Meyer / Clariant (ß-White™)',   pen:1.58, ev:3.62, size:10, color:'#7c6cf5', priority:'high',
+    mechanism:'TGF-β1 biomimetic → MITF suppression → downregulates TYR, TRP-1, TRP-2',
+    keyStudy:'Pratchyapurit (2016) RCT n=40 — outperformed HQ 2% AND 4% at 12 weeks',
+    phPresence:'SkinStation DERMAX (inferred formulation); grey imports',
+    priceTier:'Premium–Clinic (₱1,200–₱1,800)',
+    channel:'SkinStation clinics (25+ branches); minimal retail presence',
+    note:'"Outperforms hydroquinone 4%" is a compelling clinical claim. Requires cold-chain stability management; phospholipid liposome encapsulation recommended.',
+    lx:11, ly:16, la:'start' },
+
+  // ── Q2: Emerging / Established ──────────────────────────────────────────
+  { id:'txacid',      name:'Tranexamic Acid',       inci:'Tranexamic Acid',
+    supplier:'Multiple (commodity)',               pen:2.78, ev:4.78, size:10, color:'#4ecdc4', priority:'medium',
+    mechanism:'Anti-fibrinolytic; inhibits UV-induced melanogenesis via plasminogen–prostaglandin pathway',
+    keyStudy:'Meta-analysis 22 RCTs; Belo 2025 reformulation (2.5% encapsulated TXA)',
+    phPresence:'Transitioning clinic → OTC; Belo reformulation 2025; Hada Labo serum',
+    priceTier:'Mid–Premium',
+    channel:'Watsons, Shopee (emerging)',
+    note:'Non-peptide benchmark. Transitioning from clinic to OTC is a competitive signal. Peptide brands can differentiate via multi-pathway mechanism and peptide novelty.',
+    lx:10, ly:-15, la:'start' },
+
+  { id:'niacinamide', name:'Niacinamide',           inci:'Niacinamide',
+    supplier:'Commodity',                          pen:4.88, ev:4.88, size:14, color:'#4ecdc4', priority:'bench',
+    mechanism:'Melanosome transfer inhibition (tyrosinase-independent)',
+    keyStudy:'Multiple large RCTs; 35–68% reduction in melanosome transfer; excellent tolerability profile',
+    phPresence:'Ubiquitous — Pond\'s, Cosrx, Olay, Garnier, Vaseline, 200+ SKUs across all tiers',
+    priceTier:'All tiers (₱50–₱2,000+)',
+    channel:'All channels',
+    note:'Consumer anchor and reference point. Recommended bridging narrative: "the niacinamide you know + the peptide upgrade your skin needs." Use as formulation co-active.',
+    lx:-115, ly:17, la:'start' },
+
+  // ── Q3: Watch & Wait ────────────────────────────────────────────────────
+  { id:'hexapeptide2',name:'Hexapeptide-2',         inci:'Hexapeptide-2',
+    supplier:'Generic / commodity',               pen:0.42, ev:1.68, size:7,  color:'#8b90a8', priority:'watch',
+    mechanism:'α-MSH antagonist at MC1R (primarily in vitro; limited independent clinical data)',
+    keyStudy:'No peer-reviewed independent RCT; primarily manufacturer in vitro studies',
+    phPresence:'Minimal — incidental in grey imports',
+    priceTier:'Mid',
+    channel:'Cross-border Shopee',
+    note:'Do not lead with this peptide. Use as supporting active only pending stronger independent evidence. Risk of consumer disappointment if featured as hero.',
+    lx:11, ly:-12, la:'start' },
+
+  { id:'oligo34',     name:'Oligopeptide-34',       inci:'Oligopeptide-34',
+    supplier:'Dermalogica / IDI (proprietary)',    pen:1.88, ev:3.08, size:8,  color:'#a0a0c0', priority:'watch',
+    mechanism:'Tyrosinase inhibitor + melanosome transfer block (proposed)',
+    keyStudy:'Manufacturer data only — n=22 Asian subjects; no independent peer-reviewed RCT [VERIFY]',
+    phPresence:'Dermalogica BioLumin-C (Watsons PH)',
+    priceTier:'Premium (₱3,200–₱3,800)',
+    channel:'Watsons PH, Dermalogica authorised resellers',
+    note:'Evidence is manufacturer-only; approach with caution for primary claims. Treat as category proof-of-concept — Dermalogica PH presence shows Watsons will range peptide brightening products.',
+    lx:11, ly:14, la:'start' },
+
+  // ── Q4: Contested Commodities ───────────────────────────────────────────
+  { id:'glutathione', name:'Glutathione',           inci:'Glutathione',
+    supplier:'Commodity (Korean/Chinese bulk)',    pen:4.78, ev:1.62, size:14, color:'#ff6b6b', priority:'bench',
+    mechanism:'Tyrosinase inhibition via copper binding; eumelanin → pheomelanin shift',
+    keyStudy:'Small RCTs (n<50); reversible effects; IV use banned by FDA-PH for whitening (Advisory 2019-182)',
+    phPresence:'Dominant — Vaseline Gluta-Hya, Luxxe White, Gluta-C, 100+ SKUs',
+    priceTier:'All tiers',
+    channel:'All channels (supermarket to clinic)',
+    note:'Regulatory risk (IV banned; topical claims under scrutiny). Fully commoditised with no evidence moat. Excellent positioning foil: frame peptides as the evidenced alternative.',
+    lx:-85, ly:-14, la:'start' },
+
+  { id:'kojic',       name:'Kojic Acid',            inci:'Kojic Acid',
+    supplier:'Commodity',                          pen:4.48, ev:2.75, size:13, color:'#ff6b6b', priority:'bench',
+    mechanism:'Tyrosinase inhibition via copper chelation',
+    keyStudy:'Multiple small RCTs; mixed results vs. HQ; EU considering concentration restrictions',
+    phPresence:'Dominant — Kojie San (~60% kojic soap), Gluta-C, Belo Essentials',
+    priceTier:'Mass–Mid',
+    channel:'Supermarkets, drugstores, sari-sari',
+    note:'Fully commoditised. Potential EU concentration restriction (1% face) may cascade to ACD in 24–48 months — long-term regulatory risk for kojic-led brands.',
+    lx:-75, ly:16, la:'start' },
+
+  { id:'arbutin',     name:'Alpha-Arbutin',         inci:'Alpha-Arbutin',
+    supplier:'Multiple',                           pen:3.28, ev:2.72, size:10, color:'#ff6b6b', priority:'bench',
+    mechanism:'Competitive tyrosinase inhibitor; slow-release HQ analogue',
+    keyStudy:'RCT: 75.86% melasma improvement; EU 2025 restriction (2% face, 0.5% body)',
+    phPresence:'Growing — The Ordinary, Cosrx, various K-beauty imports',
+    priceTier:'Mid–Premium',
+    channel:'Shopee, Watsons PH',
+    note:'EU 2025 restriction may cascade to ACD in 12–36 months. Regulatory overhang is a long-term risk for arbutin-led brands — creates additional space for peptide alternatives.',
+    lx:11, ly:-14, la:'start' },
+];
+
+const BADGES = {
+  critical:['badge-critical','★ CRITICAL ENTRY'],
+  high:    ['badge-high',    'HIGH PRIORITY'],
+  medium:  ['badge-medium',  'MEDIUM PRIORITY'],
+  watch:   ['badge-watch',   'WATCH'],
+  bench:   ['badge-bench',   'BENCHMARK'],
+};
+
+function stars(n,max=5){ return '★'.repeat(n)+'☆'.repeat(max-n); }
+
+const dotsL   = document.getElementById('dots-layer');
+const labelsL = document.getElementById('labels-layer');
+
+items.forEach(d => {
+  d.px = toX(d.pen);
+  d.py = toY(d.ev);
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns,'g');
+  g.setAttribute('class','dot-group');
+
+  const ring = document.createElementNS(ns,'circle');
+  ring.setAttribute('class','ring');
+  ring.setAttribute('cx',d.px); ring.setAttribute('cy',d.py);
+  ring.setAttribute('r',d.size+6);
+  ring.setAttribute('stroke',d.color);
+
+  const dot = document.createElementNS(ns,'circle');
+  dot.setAttribute('class','main');
+  dot.setAttribute('cx',d.px); dot.setAttribute('cy',d.py);
+  dot.setAttribute('r',d.size);
+  dot.setAttribute('fill',d.color);
+  dot.setAttribute('fill-opacity','0.88');
+  dot.setAttribute('stroke','rgba(255,255,255,0.22)');
+  dot.setAttribute('stroke-width','1.5');
+
+  g.appendChild(ring); g.appendChild(dot);
+  dotsL.appendChild(g);
+
+  // Label
+  const lx = d.px + d.lx, ly = d.py + d.ly;
+  const ta = document.createElementNS(ns,'text');
+  ta.setAttribute('class','dot-label');
+  ta.setAttribute('x',lx); ta.setAttribute('y',ly);
+  ta.setAttribute('text-anchor',d.la||'start');
+  ta.setAttribute('fill','#dde0ea');
+  ta.textContent = d.name;
+
+  const tb = document.createElementNS(ns,'text');
+  tb.setAttribute('class','dot-sublabel');
+  tb.setAttribute('x',lx); tb.setAttribute('y',ly+11);
+  tb.setAttribute('text-anchor',d.la||'start');
+  tb.setAttribute('fill','#8b90a8');
+  tb.textContent = d.inci;
+
+  labelsL.appendChild(ta); labelsL.appendChild(tb);
+
+  // Events
+  g.addEventListener('mouseenter', e => showTT(d,e));
+  g.addEventListener('mousemove',  e => moveTT(e));
+  g.addEventListener('mouseleave',   hideTT);
+  g.addEventListener('click',      () => pinDetail(d));
+});
+
+const tt = document.getElementById('tooltip');
+function showTT(d,e){
+  tt.innerHTML=`<strong>${d.name}</strong>
+    <div class="tt-row"><span class="tt-key">Evidence</span><span class="tt-val">${stars(Math.round(d.ev))}</span></div>
+    <div class="tt-row"><span class="tt-key">PH Penetration</span><span class="tt-val">${stars(Math.round(d.pen))}</span></div>
+    <div class="tt-row"><span class="tt-key">Mechanism</span><span class="tt-val" style="font-size:.61rem">${d.mechanism.split(';')[0]}</span></div>
+    <div class="tt-row"><span class="tt-key">PH Presence</span><span class="tt-val" style="font-size:.61rem">${d.phPresence}</span></div>
+    <div class="tt-row" style="border:none;padding:0;margin-top:4px"><span style="color:#8b90a8;font-size:.6rem;font-style:italic">Click to pin full analysis ↓</span></div>`;
+  tt.classList.add('visible'); moveTT(e);
+}
+function moveTT(e){
+  let lx=e.clientX+14, ly=e.clientY-10;
+  if(lx+245>window.innerWidth-10) lx=e.clientX-255;
+  if(ly+170>window.innerHeight-10) ly=e.clientY-180;
+  tt.style.left=lx+'px'; tt.style.top=ly+'px';
+}
+function hideTT(){ tt.classList.remove('visible'); }
+
+function pinDetail(d){
+  const [bc,bl]=BADGES[d.priority]||BADGES.bench;
+  document.getElementById('detail').innerHTML=`
+    <h3>${d.name}
+      <span style="color:var(--text-muted);font-weight:400;font-size:.74rem">${d.inci}</span>
+      <span class="badge ${bc}">${bl}</span>
+    </h3>
+    <div class="detail-grid">
+      <div class="df"><span>Supplier / Trade Name</span>${d.supplier}</div>
+      <div class="df"><span>Clinical Evidence</span>${stars(Math.round(d.ev))} — ${['','In vitro only','Preliminary','Moderate','Moderate–Robust','Robust'][Math.round(d.ev)]}</div>
+      <div class="df"><span>PH Penetration</span>${stars(Math.round(d.pen))}</div>
+      <div class="df"><span>Price Tier</span>${d.priceTier}</div>
+      <div class="df"><span>Primary Channel</span>${d.channel}</div>
+      <div class="df"><span>PH Market Presence</span>${d.phPresence}</div>
+      <div class="df full"><span>Mechanism</span>${d.mechanism}</div>
+      <div class="df full"><span>Key Evidence</span>${d.keyStudy}</div>
+      <div class="df full"><span>Strategic Note</span>${d.note}</div>
+    </div>`;
+}
+
+pinDetail(items[0]);
+</script>
+</body>
+</html>
